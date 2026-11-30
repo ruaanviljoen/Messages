@@ -3,6 +3,7 @@ package org.fossify.messages.helpers
 import android.content.Context
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
+import org.fossify.commons.extensions.getLongValue
 import org.fossify.commons.extensions.getStringValue
 import org.fossify.commons.extensions.queryCursor
 import org.fossify.messages.databases.FilterDatabase
@@ -10,6 +11,7 @@ import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.getConversations
 import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.models.FilterFolder
 import org.fossify.messages.models.FilteredMessage
 import org.fossify.messages.models.SpamThread
 
@@ -144,3 +146,29 @@ private fun Context.newestNonSpam(threadId: Long, spamDates: Map<Pair<Long, Bool
         else -> null
     }
 }
+
+/**
+ * The folders of the filter rules, in the order of the first rule that files into each; folders that only hold
+ * messages come last. Spam is not among them. Run it off the main thread.
+ */
+fun Context.getFoldersInRuleOrder(): List<FilterFolder> {
+    val order = filterRulesDB.getRules().filterNot { it.isSpam }.map { it.folderId }.distinct()
+    return filterRulesDB.getFolders().sortedBy { folder -> order.indexOf(folder.id).takeIf { it >= 0 } ?: order.size }
+}
+
+/** The folders that hold unread received messages. Run it off the main thread. */
+fun Context.getFoldersWithUnread(): Set<Long> {
+    val unreadSms = HashSet<Long>()
+    queryCursor(Sms.CONTENT_URI, arrayOf(Sms._ID), "${Sms.READ} = 0 AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}") {
+        unreadSms += it.getLongValue(Sms._ID)
+    }
+    val unreadMms = HashSet<Long>()
+    val unreadMmsSelection = "${Mms.READ} = 0 AND ${Mms.MESSAGE_BOX} = ${Mms.MESSAGE_BOX_INBOX}"
+    queryCursor(Mms.CONTENT_URI, arrayOf(Mms._ID), unreadMmsSelection) {
+        unreadMms += it.getLongValue(Mms._ID)
+    }
+    return filteredDB.getFiled()
+        .filter { if (it.isMMS) it.id in unreadMms else it.id in unreadSms }
+        .mapTo(HashSet()) { it.folderId }
+}
+

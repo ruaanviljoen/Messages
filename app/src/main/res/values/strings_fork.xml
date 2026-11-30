@@ -49,9 +49,9 @@
         <item quantity="one">Delete this rule? The folder \"%1$s\" keeps its %2$d message.</item>
         <item quantity="other">Delete this rule? The folder \"%1$s\" keeps its %2$d messages.</item>
     </plurals>
+    <string name="filter_all">All</string>
     <string name="filter_unread">Unread</string>
     <string name="no_filtered_conversations">No conversations match this filter</string>
-    <string name="open_folder">Open %s</string>
     <string name="open_spam">Open Spam</string>
     <string name="open_archived_conversations">Open archived conversations</string>
     <string name="choose_contact">Choose a contact</string>
