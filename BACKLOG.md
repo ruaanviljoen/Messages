@@ -6,10 +6,11 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `feat/ignore-saved-contacts`: the rule checkbox becomes "Ignore saved contacts" (the old "Apply for saved contacts" inverted), ticked by default for new rules. Existing rules keep their behaviour. Decision: pending.
+- `feat/folder-chips`: folders as filter chips above the inbox (option A of the proposal): All, Unread, then one chip per folder; a folder chip shows that folder in the inbox list, with the folder's actions and search. Decision: pending.
 
 ## Fixed, waiting for testing on the phone
 
+- Rules show "Ignore saved contacts", ticked for new rules and hidden while a rule names its sender; a rule with a sender always applies to that sender.
 - The Spam rule is in the Filter rules list, pinned first and not deletable. Every rule has "Never apply to" (numbers or names); the old Spam exemptions moved into the Spam rule. Settings > Filters has Filter rules and Run filters on existing messages. A hint under Spam explains rules until the first one is added.
 - Only the "Unread" filter chip is left above the inbox; with it off, every conversation shows.
 - A folder's screen has the same search bar and results as the inbox, limited to that folder. Both use one shared search component.
