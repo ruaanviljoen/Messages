@@ -44,5 +44,10 @@ class FolderChipsTest {
         context.filteredDB.insert(FilteredMessage(unread, false, 1, 1_000, folderId = deliveries))
         context.filteredDB.insert(FilteredMessage(read, false, 2, 1_000, folderId = payments))
         assertEquals(setOf(deliveries), context.getFoldersWithUnread())
+
+        // an entry made for an older message whose id is now another unread message's
+        val reused = store.addSms(3, "SHOP", "A newer message", 2_000_000)
+        context.filteredDB.insert(FilteredMessage(reused, false, 3, 500, folderId = payments))
+        assertEquals(setOf(deliveries), context.getFoldersWithUnread())
     }
 }

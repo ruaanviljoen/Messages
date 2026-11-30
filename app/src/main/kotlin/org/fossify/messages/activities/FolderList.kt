@@ -29,7 +29,8 @@ class FolderList(private val activity: SimpleActivity, private val views: Folder
     fun show(folder: Long?) {
         if (folder != folderId) {
             folderId = folder
-            // an adapter belongs to one folder
+            // an adapter belongs to one folder; a selection in the old folder must not act on the new one
+            (views.folderConversationsList.adapter as? FolderConversationsAdapter)?.finishActMode()
             views.folderConversationsList.adapter = null
         }
         views.root.beVisibleIf(folder != null)

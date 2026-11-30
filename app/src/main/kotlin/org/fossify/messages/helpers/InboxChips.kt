@@ -2,8 +2,10 @@ package org.fossify.messages.helpers
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -16,6 +18,9 @@ import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.FilterFolder
 
 private const val CHECKED_ALPHA = 0.3f
+private const val SAVED_STATE = "inbox_chips"
+private const val SAVED_UNREAD = "unread"
+private const val SAVED_FOLDER = "folder"
 private const val STROKE_ALPHA = 0.5f
 
 /**
@@ -23,12 +28,33 @@ private const val STROKE_ALPHA = 0.5f
  * into them. One is selected at a time, All by default. A dot marks a folder with unread messages. [onChanged] runs
  * when the selection changes. Use it on the main thread.
  */
-class InboxChips(private val group: ChipGroup, onChanged: () -> Unit) {
+class InboxChips(activity: ComponentActivity, private val group: ChipGroup, onChanged: () -> Unit) {
     // the folders' chips: view id to folder id
     private var folderChips = emptyMap<Int, Long>()
     private var shownFolders = emptyList<FilterFolder>()
 
+    // a folder chosen before the screen was recreated, selected again once its chip exists
+    private var restoredFolder: Long? = null
+
     init {
+        // the chips' own saved state cannot cover the folder chips, whose ids are new each time, so the choice is
+        // saved here instead
+        group.isSaveEnabled = false
+        for (index in 0 until group.childCount) {
+            group.getChildAt(index).isSaveEnabled = false
+        }
+        activity.savedStateRegistry.consumeRestoredStateForKey(SAVED_STATE)?.let { state ->
+            if (state.getBoolean(SAVED_UNREAD)) {
+                group.check(R.id.read_filter_unread)
+            }
+            restoredFolder = state.getLong(SAVED_FOLDER, NO_FOLDER_ID).takeIf { it != NO_FOLDER_ID }
+        }
+        activity.savedStateRegistry.registerSavedStateProvider(SAVED_STATE) {
+            Bundle().apply {
+                putBoolean(SAVED_UNREAD, group.checkedChipId == R.id.read_filter_unread)
+                putLong(SAVED_FOLDER, folderId ?: restoredFolder ?: NO_FOLDER_ID)
+            }
+        }
         group.setOnCheckedStateChangeListener { _, _ -> onChanged() }
         updateColors()
     }
@@ -54,7 +80,6 @@ class InboxChips(private val group: ChipGroup, onChanged: () -> Unit) {
     /** Reads the folders and which hold unread messages, and shows them. */
     fun reload(activity: Activity) {
         ensureBackgroundThread {
-            activity.filterRulesDB.deleteUnusedFolders()
             val folders = activity.getFoldersInRuleOrder()
             val unread = activity.getFoldersWithUnread()
             activity.runOnUiThread { show(folders, unread) }
@@ -88,8 +113,10 @@ class InboxChips(private val group: ChipGroup, onChanged: () -> Unit) {
             chip.id to folder.id
         }
         shownFolders = folders
-        if (selected != null) {
-            group.check(folderChips.entries.firstOrNull { it.value == selected }?.key ?: R.id.read_filter_all)
+        val wanted = selected ?: restoredFolder
+        restoredFolder = null
+        if (wanted != null) {
+            group.check(folderChips.entries.firstOrNull { it.value == wanted }?.key ?: R.id.read_filter_all)
         }
     }
 

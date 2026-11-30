@@ -82,7 +82,7 @@ class MainActivity : SimpleActivity() {
     // The "Unread" chip under the search bar narrows the conversation list.
     private var lastConversations = ArrayList<Conversation>()
     private var lastConversationsCached = false
-    private val readFilter by lazy { InboxChips(binding.readFilter) { onFilterChanged() } }
+    private val readFilter by lazy { InboxChips(this, binding.readFilter) { onFilterChanged() } }
     private val folderList by lazy { FolderList(this, binding.folderView) }
     private var bus: EventBus? = null
 
@@ -225,6 +225,8 @@ class MainActivity : SimpleActivity() {
 
     // A folder's chip shows that folder over the inbox list, and the search then searches it.
     private fun onFilterChanged() {
+        // a selection must not act on a list that is no longer shown
+        getOrCreateConversationsAdapter().finishActMode()
         searchPanel.folderId = readFilter.folderId
         folderList.show(readFilter.folderId)
         setupConversations(lastConversations, lastConversationsCached)

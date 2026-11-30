@@ -156,19 +156,34 @@ fun Context.getFoldersInRuleOrder(): List<FilterFolder> {
     return filterRulesDB.getFolders().sortedBy { folder -> order.indexOf(folder.id).takeIf { it >= 0 } ?: order.size }
 }
 
-/** The folders that hold unread received messages. Run it off the main thread. */
+/**
+ * The folders that hold unread messages. Only the filed messages are read, in batches, and an entry whose id now
+ * belongs to another message is skipped. Run it off the main thread.
+ */
 fun Context.getFoldersWithUnread(): Set<Long> {
-    val unreadSms = HashSet<Long>()
-    queryCursor(Sms.CONTENT_URI, arrayOf(Sms._ID), "${Sms.READ} = 0 AND ${Sms.TYPE} = ${Sms.MESSAGE_TYPE_INBOX}") {
-        unreadSms += it.getLongValue(Sms._ID)
+    val folders = HashSet<Long>()
+    val (mms, sms) = filteredDB.getFiled().partition { it.isMMS }
+    sms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
+        val entries = batch.associateBy { it.id }
+        val selection = "${Sms.READ} = 0 AND ${Sms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
+        queryCursor(Sms.CONTENT_URI, arrayOf(Sms._ID, Sms.DATE), selection) { cursor ->
+            val entry = entries[cursor.getLongValue(Sms._ID)] ?: return@queryCursor
+            if ((cursor.getLongValue(Sms.DATE) / MILLIS_PER_SECOND).toInt() == entry.date) {
+                folders += entry.folderId
+            }
+        }
     }
-    val unreadMms = HashSet<Long>()
-    val unreadMmsSelection = "${Mms.READ} = 0 AND ${Mms.MESSAGE_BOX} = ${Mms.MESSAGE_BOX_INBOX}"
-    queryCursor(Mms.CONTENT_URI, arrayOf(Mms._ID), unreadMmsSelection) {
-        unreadMms += it.getLongValue(Mms._ID)
+    mms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
+        val entries = batch.associateBy { it.id }
+        val selection = "${Mms.READ} = 0 AND ${Mms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
+        queryCursor(Mms.CONTENT_URI, arrayOf(Mms._ID, Mms.DATE), selection) { cursor ->
+            val entry = entries[cursor.getLongValue(Mms._ID)] ?: return@queryCursor
+            if (cursor.getLongValue(Mms.DATE).toInt() == entry.date) {
+                folders += entry.folderId
+            }
+        }
     }
-    return filteredDB.getFiled()
-        .filter { if (it.isMMS) it.id in unreadMms else it.id in unreadSms }
-        .mapTo(HashSet()) { it.folderId }
+    return folders
 }
 
+private const val QUERY_BATCH_SIZE = 500
