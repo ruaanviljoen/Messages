@@ -226,7 +226,7 @@ class MainActivity : SimpleActivity() {
     // A folder's chip shows that folder over the inbox list, and the search then searches it.
     private fun onFilterChanged() {
         // a selection must not act on a list that is no longer shown
-        getOrCreateConversationsAdapter().finishActMode()
+        (binding.conversationsList.adapter as? ConversationsAdapter)?.finishActMode()
         searchPanel.folderId = readFilter.folderId
         folderList.show(readFilter.folderId)
         setupConversations(lastConversations, lastConversationsCached)
