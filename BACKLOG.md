@@ -6,7 +6,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-None at the moment.
+- `feat/unread-ignores-folders`: the inbox's unread state (bold, the Unread chip, the unread number) counts only messages that are not in a folder. Decision: pending.
 
 ## Fixed, waiting for testing on the phone
 
