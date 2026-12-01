@@ -36,22 +36,28 @@ class FiledUnreadTest {
 
     @Test
     fun unreadMessagesInFoldersDoNotCountInTheInbox() = background {
-        // thread 1: one unread message in a folder and one in the inbox; thread 2: only an unread filed message
+        // thread 1: one unread message in a folder and one in the inbox; thread 2: only an unread filed message;
+        // thread 3: unread, with nothing filed
         val filedInMixed = store.addSms(1, "BANK", "Payment received", 1_000_000)
         store.addSms(1, "BANK", "Call us back", 1_000_000)
         val filedOnly = store.addSms(2, "COURIER", "Your parcel is on its way", 1_000_000)
+        store.addSms(3, "0820000001", "Hello", 1_000_000)
         context.filteredDB.insert(FilteredMessage(filedInMixed, false, 1, 1_000, folderId = 5))
         context.filteredDB.insert(FilteredMessage(filedOnly, false, 2, 1_000, folderId = 6))
 
-        val counts = context.getUnreadFiledCounts()
-        assertEquals(mapOf(1L to 1, 2L to 1), counts)
+        val counts = context.getUnreadCounts()
+        assertEquals(mapOf(1L to 2, 2L to 1, 3L to 1), counts.all)
+        assertEquals(mapOf(1L to 1, 3L to 1), counts.outsideFolders)
+        assertEquals(setOf(5L, 6L), context.getFoldersWithUnread())
 
-        val (mixed, onlyFiled, untouched) = listOf(conversation(1, 2), conversation(2, 1), conversation(3, 1))
+        // the stored counts are stale on purpose: the fresh counts decide
+        val (mixed, onlyFiled, untouched) = listOf(conversation(1, 0), conversation(2, 3), conversation(3, 0))
+            .map { it.copy(read = false) }
             .withoutFiledUnread(counts)
         assertFalse("an unread inbox message keeps it unread", mixed.read)
         assertEquals(1, mixed.unreadCount)
         assertTrue("only filed messages were unread", onlyFiled.read)
         assertEquals(0, onlyFiled.unreadCount)
-        assertEquals(conversation(3, 1), untouched)
+        assertFalse("nothing filed leaves it as it was", untouched.read)
     }
 }

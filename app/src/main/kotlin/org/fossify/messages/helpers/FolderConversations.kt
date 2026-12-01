@@ -100,7 +100,7 @@ fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conver
         }
     }
     spamThreadsDB.replaceAll(threads)
-    return shown.withoutFiledUnread(getUnreadFiledCounts())
+    return shown.withoutFiledUnread(getUnreadCounts())
 }
 
 /**
@@ -117,7 +117,7 @@ fun Context.withoutStoredSpamOnly(conversations: List<Conversation>): ArrayList<
             else -> conversation.copy(snippet = thread.snippet, date = thread.snippetDate)
         }
     }
-    return shown.withoutFiledUnread(getUnreadFiledCounts())
+    return shown.withoutFiledUnread(getUnreadCounts())
 }
 
 /**
