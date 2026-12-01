@@ -36,17 +36,25 @@ fun Context.deleteConversationFromFolder(threadId: Long, folderId: Long) {
 }
 
 /**
- * The conversations that have messages in a folder, each with its newest message there as the snippet. Run it off the
- * main thread.
+ * The conversations that have messages in a folder, each with its newest message there as the snippet, and unread
+ * only while it has unread messages in the folder. Run it off the main thread.
  */
 fun Context.getFolderConversations(folderId: Long): ArrayList<Conversation> {
+    val unread = getUnreadInFolder(folderId)
     return filteredDB.getFolder(folderId).groupBy { it.threadId }.mapNotNullTo(ArrayList()) { (threadId, entries) ->
         val newest = entries.sortedByDescending { it.date }.firstNotNullOfOrNull { entry ->
             getFilteredText(entry)?.let { it to entry.date }
         } ?: return@mapNotNullTo null
         val conversation = conversationsDB.getConversationWithThreadId(threadId)
             ?: getConversations(threadId).firstOrNull()
-        conversation?.copy(snippet = newest.first, date = newest.second)
+        // unread only while the folder's own messages are, not the conversation's inbox messages
+        val unreadHere = unread[threadId] ?: 0
+        conversation?.copy(
+            snippet = newest.first,
+            date = newest.second,
+            read = unreadHere == 0,
+            unreadCount = unreadHere
+        )
     }
 }
 

@@ -60,4 +60,21 @@ class FiledUnreadTest {
         assertEquals(0, onlyFiled.unreadCount)
         assertFalse("nothing filed leaves it as it was", untouched.read)
     }
+
+    @Test
+    fun aFolderShowsItsConversationsUnreadOnlyForItsOwnMessages() = background {
+        // thread 1: an unread inbox message, and a folder message already read
+        val filed = store.addSms(1, "BANK", "Payment received", 1_000_000)
+        store.addSms(1, "BANK", "Call us back", 2_000_000)
+        store.db.execSQL("UPDATE sms SET read = 1 WHERE _id = $filed")
+        context.filteredDB.insert(FilteredMessage(filed, false, 1, 1_000, folderId = 5))
+        context.cacheConversation(1)
+
+        val shown = context.getFolderConversations(5).single()
+        assertTrue("the folder's message is read", shown.read)
+        assertEquals(emptyMap<Long, Int>(), context.getUnreadInFolder(5))
+
+        store.db.execSQL("UPDATE sms SET read = 0 WHERE _id = $filed")
+        assertFalse(context.getFolderConversations(5).single().read)
+    }
 }

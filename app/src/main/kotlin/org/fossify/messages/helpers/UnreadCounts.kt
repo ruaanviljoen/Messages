@@ -47,6 +47,10 @@ private fun Context.filedEntries(unread: List<UnreadMessage>): Map<UnreadMessage
 fun Context.getFoldersWithUnread(): Set<Long> =
     filedEntries(getUnreadMessages()).values.mapTo(HashSet()) { it.folderId }
 
+/** The unread messages in a folder per conversation, by thread id. Run it off the main thread. */
+fun Context.getUnreadInFolder(folderId: Long): Map<Long, Int> =
+    filedEntries(getUnreadMessages()).values.filter { it.folderId == folderId }.groupingBy { it.threadId }.eachCount()
+
 /** The unread received messages per conversation, read fresh from the phone's store. Run it off the main thread. */
 fun Context.getUnreadCounts(): UnreadCounts {
     val unread = getUnreadMessages()
