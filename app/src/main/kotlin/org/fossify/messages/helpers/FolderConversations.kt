@@ -3,6 +3,7 @@ package org.fossify.messages.helpers
 import android.content.Context
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
+import org.fossify.commons.extensions.getLongValue
 import org.fossify.commons.extensions.getStringValue
 import org.fossify.commons.extensions.queryCursor
 import org.fossify.messages.databases.FilterDatabase
@@ -10,6 +11,7 @@ import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.getConversations
 import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.models.FilterFolder
 import org.fossify.messages.models.FilteredMessage
 import org.fossify.messages.models.SpamThread
 
@@ -144,3 +146,44 @@ private fun Context.newestNonSpam(threadId: Long, spamDates: Map<Pair<Long, Bool
         else -> null
     }
 }
+
+/**
+ * The folders of the filter rules, in the order of the first rule that files into each; folders that only hold
+ * messages come last. Spam is not among them. Run it off the main thread.
+ */
+fun Context.getFoldersInRuleOrder(): List<FilterFolder> {
+    val order = filterRulesDB.getRules().filterNot { it.isSpam }.map { it.folderId }.distinct()
+    return filterRulesDB.getFolders().sortedBy { folder -> order.indexOf(folder.id).takeIf { it >= 0 } ?: order.size }
+}
+
+/**
+ * The folders that hold unread messages. Only the filed messages are read, in batches, and an entry whose id now
+ * belongs to another message is skipped. Run it off the main thread.
+ */
+fun Context.getFoldersWithUnread(): Set<Long> {
+    val folders = HashSet<Long>()
+    val (mms, sms) = filteredDB.getFiled().partition { it.isMMS }
+    sms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
+        val entries = batch.associateBy { it.id }
+        val selection = "${Sms.READ} = 0 AND ${Sms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
+        queryCursor(Sms.CONTENT_URI, arrayOf(Sms._ID, Sms.DATE), selection) { cursor ->
+            val entry = entries[cursor.getLongValue(Sms._ID)] ?: return@queryCursor
+            if ((cursor.getLongValue(Sms.DATE) / MILLIS_PER_SECOND).toInt() == entry.date) {
+                folders += entry.folderId
+            }
+        }
+    }
+    mms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
+        val entries = batch.associateBy { it.id }
+        val selection = "${Mms.READ} = 0 AND ${Mms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
+        queryCursor(Mms.CONTENT_URI, arrayOf(Mms._ID, Mms.DATE), selection) { cursor ->
+            val entry = entries[cursor.getLongValue(Mms._ID)] ?: return@queryCursor
+            if (cursor.getLongValue(Mms.DATE).toInt() == entry.date) {
+                folders += entry.folderId
+            }
+        }
+    }
+    return folders
+}
+
+private const val QUERY_BATCH_SIZE = 500

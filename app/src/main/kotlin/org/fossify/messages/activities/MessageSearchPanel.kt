@@ -34,8 +34,11 @@ class MessageSearchPanel(
     private val activity: SimpleActivity,
     private val menu: MySearchMenu,
     private val views: SearchResultsBinding,
-    private val folderId: Long? = null
+    folderId: Long? = null
 ) {
+    /** The folder the search is limited to, or null for everything. The inbox changes it with its folder chips. */
+    var folderId = folderId
+
     private var lastSearchedText = ""
 
     // only the newest search's results are shown, so that a slower, older one cannot replace them

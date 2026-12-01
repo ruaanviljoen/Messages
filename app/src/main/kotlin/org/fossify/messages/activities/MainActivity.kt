@@ -56,13 +56,11 @@ import org.fossify.messages.extensions.getConversations
 import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.extensions.insertOrUpdateConversation
 import org.fossify.messages.extensions.messagesDB
-import org.fossify.messages.helpers.ReadFilterChips
+import org.fossify.messages.helpers.InboxChips
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_TITLE
-import org.fossify.messages.helpers.isFolderItem
 import org.fossify.messages.helpers.restoreRecycledMessages
 import org.fossify.messages.helpers.deleteExpiredMessagesIfDue
-import org.fossify.messages.helpers.updateFolderMenuItems
 import org.fossify.messages.helpers.withoutSpamOnly
 import org.fossify.messages.helpers.withoutStoredSpamOnly
 import org.fossify.messages.models.Conversation
@@ -84,9 +82,8 @@ class MainActivity : SimpleActivity() {
     // The "Unread" chip under the search bar narrows the conversation list.
     private var lastConversations = ArrayList<Conversation>()
     private var lastConversationsCached = false
-    private val readFilter by lazy {
-        ReadFilterChips(binding.readFilter) { setupConversations(lastConversations, lastConversationsCached) }
-    }
+    private val readFilter by lazy { InboxChips(this, binding.readFilter) { onFilterChanged() } }
+    private val folderList by lazy { FolderList(this, binding.folderView) }
     private var bus: EventBus? = null
 
     private val binding by viewBinding(ActivityMainBinding::inflate)
@@ -99,7 +96,9 @@ class MainActivity : SimpleActivity() {
         setupOptionsMenu()
         refreshMenuItems()
 
-        setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.conversationsList))
+        setupEdgeToEdge(
+            padBottomImeAndSystem = listOf(binding.conversationsList, binding.folderView.folderConversationsList)
+        )
 
         restoreRecycledMessages()
         ensureBackgroundThread { deleteExpiredMessagesIfDue() }
@@ -155,6 +154,9 @@ class MainActivity : SimpleActivity() {
         return if (binding.mainMenu.isSearchOpen) {
             binding.mainMenu.closeSearch()
             true
+        } else if (readFilter.selectAll()) {
+            // Back from a folder's chip returns to all conversations
+            true
         } else {
             appLockManager.lock()
             false
@@ -174,12 +176,6 @@ class MainActivity : SimpleActivity() {
         searchPanel.setup()
 
         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
-            if (menuItem.isFolderItem()) {
-                hideKeyboard()
-                startActivity(menuItem.intent)
-                return@setOnMenuItemClickListener true
-            }
-
             when (menuItem.itemId) {
                 R.id.show_spam -> openFolder(SPAM_FOLDER_ID, getString(R.string.spam))
                 R.id.show_recycle_bin -> launchRecycleBin()
@@ -197,7 +193,7 @@ class MainActivity : SimpleActivity() {
             findItem(R.id.show_recycle_bin).isVisible = config.useRecycleBin
             findItem(R.id.show_archived).isVisible = config.isArchiveAvailable
         }
-        updateFolderMenuItems(binding.mainMenu.requireToolbar().menu)
+        readFilter.reload(this)
     }
 
     private fun openFolder(folderId: Long, name: String) {
@@ -224,6 +220,16 @@ class MainActivity : SimpleActivity() {
     private fun updateMenuColors() {
         binding.mainMenu.updateColors()
         readFilter.updateColors()
+        folderList.updateColors()
+    }
+
+    // A folder's chip shows that folder over the inbox list, and the search then searches it.
+    private fun onFilterChanged() {
+        // a selection must not act on a list that is no longer shown
+        (binding.conversationsList.adapter as? ConversationsAdapter)?.finishActMode()
+        searchPanel.folderId = readFilter.folderId
+        folderList.show(readFilter.folderId)
+        setupConversations(lastConversations, lastConversationsCached)
     }
 
     private fun loadMessages() {
@@ -590,6 +596,8 @@ class MainActivity : SimpleActivity() {
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun refreshConversations(@Suppress("unused") event: Events.RefreshConversations) {
         initMessenger()
+        folderList.load()
+        readFilter.reload(this)
     }
 
     private fun checkWhatsNewDialog() {
