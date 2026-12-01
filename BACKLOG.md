@@ -6,10 +6,11 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `feat/folder-chips`: folders as filter chips above the inbox (option A of the proposal): All, Unread, then one chip per folder; a folder chip shows that folder in the inbox list, with the folder's actions and search. Decision: pending.
+None at the moment.
 
 ## Fixed, waiting for testing on the phone
 
+- Folders are chips above the inbox (All, Unread, then one per folder in rule order, scrolling sideways). A folder chip shows that folder in place, with its actions and search; a dot marks unread folders; Back returns to All. Folders left the main menu; Spam stays there.
 - Rules show "Ignore saved contacts", ticked for new rules and hidden while a rule names its sender; a rule with a sender always applies to that sender.
 - The Spam rule is in the Filter rules list, pinned first and not deletable. Every rule has "Never apply to" (numbers or names); the old Spam exemptions moved into the Spam rule. Settings > Filters has Filter rules and Run filters on existing messages. A hint under Spam explains rules until the first one is added.
 - Only the "Unread" filter chip is left above the inbox; with it off, every conversation shows.
@@ -47,10 +48,6 @@ Agreed design:
 - Under the hood the Spam table becomes a general "message to folder" table, with Spam as a built-in folder. Existing Spam entries are kept.
 
 Build order: rules engine and storage; folders in the main menu and folder views; rules screen; Spam filter section in Settings; then export and import of the whole setup.
-
-## Proposal: folders as filter chips above the inbox
-
-A row of filter chips under the search bar: All (default), Unread, then one chip per folder that has a rule, scrolling sideways when full. Tapping a folder shows its conversations in the same list, and the search bar then searches that folder. A dot marks folders with unread messages. Spam stays in the menu. Mockups and the alternatives (tabs with counts, three folders and More) are in the design page shared in the chat. Not decided yet.
 
 ## Idea: one exclusions section in the rule dialog
 
