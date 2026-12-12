@@ -87,7 +87,8 @@ private fun Context.updateChangedConversations(
     }
 }
 
-// The store was read before this, so a conversation deleted or archived since then must stay that way.
+// The store was read before this, so a conversation deleted or archived since then must stay that way. The app
+// keeps its own archived state, so archiving done by another SMS app reaches it only for new conversations.
 private fun Context.updateConversation(conversation: Conversation) {
     MessagesDatabase.getInstance(this).runInTransaction {
         val saved = conversationsDB.getConversationWithThreadId(conversation.threadId)

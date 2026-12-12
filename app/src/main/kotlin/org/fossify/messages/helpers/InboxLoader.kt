@@ -3,11 +3,13 @@ package org.fossify.messages.helpers
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.models.Conversation
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Loads the inbox list from the app's saved copy and the phone's message store, which updates the saved copy.
@@ -28,6 +30,7 @@ class InboxLoader(
     private var pending = false
     private var shownOnce = false
     private var requests = 0
+    private val messagesSaved = AtomicBoolean(false)
 
     // conversations just deleted or archived, with the number of loads asked for until then
     private val hidden = mutableMapOf<Long, Int>()
@@ -52,8 +55,14 @@ class InboxLoader(
         if (shownOnce) {
             deliver(lastList, lastCached)
         }
+        // showing the list hid the loading bar
+        if (running) {
+            loading()
+        }
     }
 
+    // the message store can fail in many ways on different phones, and a failed load must not stop later ones
+    @Suppress("TooGenericExceptionCaught")
     private fun start() {
         running = true
         val covered = requests
@@ -62,15 +71,23 @@ class InboxLoader(
             loading()
         }
         ensureBackgroundThread {
-            try {
-                run(showSaved = first)
-            } finally {
-                mainThread.post { finish(covered) }
+            val stored = try {
+                loadOnce(showSaved = first)
+            } catch (e: Exception) {
+                Log.e(TAG, "Loading the inbox failed", e)
+                null
+            }
+            mainThread.post { finish(covered, loaded = stored != null) }
+
+            // Keeping every message, on the first run, is slow, so later loads do not wait for it.
+            if (stored != null && context.config.appRunCount == 1 && !messagesSaved.getAndSet(true)) {
+                context.saveMessages(stored)
             }
         }
     }
 
-    private fun run(showSaved: Boolean) {
+    // Returns the conversations read from the message store.
+    private fun loadOnce(showSaved: Boolean): List<Conversation> {
         val conversations = try {
             ArrayList(context.conversationsDB.getNonArchived())
         } catch (_: Exception) {
@@ -90,19 +107,16 @@ class InboxLoader(
         conversations.forEach {
             context.clearExpiredScheduledMessages(it.threadId)
         }
-        loadFromStore(ArrayList(conversations + archived))
+        return loadFromStore(ArrayList(conversations + archived))
     }
 
-    private fun loadFromStore(cachedConversations: ArrayList<Conversation>) {
+    private fun loadFromStore(cachedConversations: ArrayList<Conversation>): List<Conversation> {
         val conversations = readStore()
         context.updateSavedConversations(conversations, cachedConversations)
 
         val allConversations = context.withoutSpamOnly(context.conversationsDB.getNonArchived())
         mainThread.post { deliver(allConversations, cached = false) }
-
-        if (context.config.appRunCount == 1) {
-            context.saveMessages(conversations)
-        }
+        return conversations
     }
 
     private fun deliver(conversations: ArrayList<Conversation>, cached: Boolean) {
@@ -113,14 +127,23 @@ class InboxLoader(
     }
 
     // A load that started after a change has read it, so what that change hid can show again if it is still there.
-    private fun finish(covered: Int) {
+    // A failed load showed nothing new, so it keeps everything hidden and shows the list again to end the loading bar.
+    private fun finish(covered: Int, loaded: Boolean) {
         running = false
-        if (hidden.values.removeAll { it < covered }) {
+        if (!loaded) {
+            if (shownOnce) {
+                deliver(lastList, lastCached)
+            }
+        } else if (hidden.values.removeAll { it < covered }) {
             deliver(lastList, lastCached)
         }
         if (pending) {
             pending = false
             start()
         }
+    }
+
+    private companion object {
+        const val TAG = "InboxLoader"
     }
 }

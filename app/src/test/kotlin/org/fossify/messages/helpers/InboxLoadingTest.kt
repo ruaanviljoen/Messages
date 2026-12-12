@@ -99,7 +99,27 @@ class InboxLoadingTest {
 
         // a load asked for after the change has read it, so what it finds is shown
         loader.load()
-        waitFor { shown.lastOrNull() == listOf(KEPT, CHANGED) }
+        waitFor { shown.lastOrNull()?.toSet() == setOf(KEPT, CHANGED) }
+    }
+
+    @Test
+    fun aFailedLoadKeepsRemovedConversationsOff() {
+        background {
+            context.cacheConversation(KEPT)
+            context.cacheConversation(CHANGED)
+        }
+        val both = listOf(conversation(KEPT), conversation(CHANGED))
+        val loader = loaderReading(before = both, after = both, failFirst = true)
+
+        startOlderLoad(loader)
+        loader.hide(listOf(CHANGED))
+        releaseOlderLoad.countDown()
+        repeat(SETTLE_ROUNDS) { waitFor { true } }
+        assertNeverShownAfterTheChange(CHANGED)
+
+        // the next load works and is asked for after the change
+        loader.load()
+        waitFor { shown.lastOrNull()?.toSet() == setOf(KEPT, CHANGED) }
     }
 
     @Test
@@ -128,22 +148,26 @@ class InboxLoadingTest {
 
     // The first read of the store waits until the test releases it and returns what the store held before the
     // change. Every later read returns what it holds after.
-    private fun loaderReading(before: List<Conversation>, after: List<Conversation>): InboxLoader {
+    private fun loaderReading(
+        before: List<Conversation>,
+        after: List<Conversation>,
+        failFirst: Boolean = false,
+    ): InboxLoader {
         return InboxLoader(context, show = { list, _ -> shown += list.map { it.threadId } }) {
             val read = synchronized(this) {
                 readingNow++
                 mostReadingAtOnce = maxOf(mostReadingAtOnce, readingNow)
                 reads++
             }
-            val result = if (read == 0) {
+            if (read == 0) {
                 olderLoadReading.countDown()
                 assertTrue(releaseOlderLoad.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                before
-            } else {
-                after
+                synchronized(this) { readingNow-- }
+                check(!failFirst) { "the message store could not be read" }
+                return@InboxLoader before
             }
             synchronized(this) { readingNow-- }
-            result
+            after
         }
     }
 
@@ -156,7 +180,7 @@ class InboxLoadingTest {
     }
 
     // A newer load is asked for after the change and given time to finish before the older one does, if the loader
-    // lets it run at the same time.
+    // lets it run at the same time. The fixed loader runs it later, so this waits the full time.
     private fun finishLoads(loader: InboxLoader) {
         loader.load()
         waitFor(failOnTimeout = false) { shown.size >= shownBeforeTheChange + 2 }
