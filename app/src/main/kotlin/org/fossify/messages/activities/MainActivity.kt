@@ -23,7 +23,6 @@ import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.checkAppSideloading
 import org.fossify.commons.extensions.checkWhatsNew
 import org.fossify.commons.extensions.convertToBitmap
-import org.fossify.commons.extensions.getMyContactsCursor
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.hideKeyboard
@@ -36,7 +35,6 @@ import org.fossify.commons.helpers.LICENSE_EVENT_BUS
 import org.fossify.commons.helpers.LICENSE_INDICATOR_FAST_SCROLL
 import org.fossify.commons.helpers.LICENSE_SMS_MMS
 import org.fossify.commons.helpers.LOWER_ALPHA
-import org.fossify.commons.helpers.MyContactsContentProvider
 import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
 import org.fossify.commons.helpers.PERMISSION_READ_SMS
 import org.fossify.commons.helpers.PERMISSION_SEND_SMS
@@ -49,20 +47,13 @@ import org.fossify.messages.R
 import org.fossify.messages.adapters.ConversationsAdapter
 import org.fossify.messages.databinding.ActivityMainBinding
 import org.fossify.messages.extensions.clearAllMessagesIfNeeded
-import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
-import org.fossify.messages.extensions.conversationsDB
-import org.fossify.messages.extensions.getConversations
-import org.fossify.messages.extensions.getMessages
-import org.fossify.messages.extensions.insertOrUpdateConversation
-import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.helpers.InboxChips
+import org.fossify.messages.helpers.InboxLoader
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_TITLE
 import org.fossify.messages.helpers.restoreRecycledMessages
 import org.fossify.messages.helpers.deleteExpiredMessagesIfDue
-import org.fossify.messages.helpers.withoutSpamOnly
-import org.fossify.messages.helpers.withoutStoredSpamOnly
 import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Events
 import org.fossify.messages.models.SPAM_FOLDER_ID
@@ -82,6 +73,7 @@ class MainActivity : SimpleActivity() {
     // The "Unread" chip under the search bar narrows the conversation list.
     private var lastConversations = ArrayList<Conversation>()
     private var lastConversationsCached = false
+    private val inboxLoader by lazy { InboxLoader(this, show = ::setupConversations) }
     private val readFilter by lazy { InboxChips(this, binding.readFilter) { onFilterChanged() } }
     private val folderList by lazy { FolderList(this, binding.folderView) }
     private var bus: EventBus? = null
@@ -294,108 +286,13 @@ class MainActivity : SimpleActivity() {
     private fun initMessenger() {
         checkWhatsNewDialog()
         storeStateVariables()
-        getCachedConversations()
+        inboxLoader.load()
         binding.noConversationsPlaceholder2.setOnClickListener {
             launchNewConversation()
         }
 
         binding.conversationsFab.setOnClickListener {
             launchNewConversation()
-        }
-    }
-
-    private fun getCachedConversations() {
-        ensureBackgroundThread {
-            val conversations = try {
-                conversationsDB.getNonArchived().toMutableList() as ArrayList<Conversation>
-            } catch (_: Exception) {
-                ArrayList()
-            }
-
-            val archived = try {
-                conversationsDB.getAllArchived()
-            } catch (_: Exception) {
-                listOf()
-            }
-
-            val inboxConversations = withoutStoredSpamOnly(conversations)
-            runOnUiThread {
-                setupConversations(inboxConversations, cached = true)
-                getNewConversations(
-                    (conversations + archived).toMutableList() as ArrayList<Conversation>
-                )
-            }
-            conversations.forEach {
-                clearExpiredScheduledMessages(it.threadId)
-            }
-        }
-    }
-
-    private fun getNewConversations(cachedConversations: ArrayList<Conversation>) {
-        val privateCursor = getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true)
-        ensureBackgroundThread {
-            val privateContacts = MyContactsContentProvider.getSimpleContacts(this, privateCursor)
-            val conversations = getConversations(privateContacts = privateContacts)
-
-            conversations.forEach { clonedConversation ->
-                val threadIds = cachedConversations.map { it.threadId }
-                if (!threadIds.contains(clonedConversation.threadId)) {
-                    conversationsDB.insertOrUpdate(clonedConversation)
-                    cachedConversations.add(clonedConversation)
-                }
-            }
-
-            cachedConversations.forEach { cachedConversation ->
-                val threadId = cachedConversation.threadId
-
-                val isTemporaryThread = cachedConversation.isScheduled
-                val isConversationDeleted = !conversations.map { it.threadId }.contains(threadId)
-                if (isConversationDeleted && !isTemporaryThread) {
-                    conversationsDB.deleteThreadId(threadId)
-                }
-
-                val newConversation =
-                    conversations.find { it.phoneNumber == cachedConversation.phoneNumber }
-                if (isTemporaryThread && newConversation != null) {
-                    // delete the original temporary thread and move any scheduled messages
-                    // to the new thread
-                    conversationsDB.deleteThreadId(threadId)
-                    messagesDB.getScheduledThreadMessages(threadId)
-                        .forEach { message ->
-                            messagesDB.insertOrUpdate(
-                                message.copy(threadId = newConversation.threadId)
-                            )
-                        }
-                    insertOrUpdateConversation(newConversation, cachedConversation)
-                }
-            }
-
-            cachedConversations.forEach { cachedConv ->
-                val conv = conversations.find {
-                    it.threadId == cachedConv.threadId && !Conversation.areContentsTheSame(
-                        old = cachedConv, new = it
-                    )
-                }
-                if (conv != null) {
-                    // FIXME: Scheduled message date is being reset here. Conversations with
-                    //  scheduled messages will have their original date.
-                    insertOrUpdateConversation(conv)
-                }
-            }
-
-            val allConversations = withoutSpamOnly(conversationsDB.getNonArchived())
-            runOnUiThread {
-                setupConversations(allConversations)
-            }
-
-            if (config.appRunCount == 1) {
-                conversations.map { it.threadId }.forEach { threadId ->
-                    val messages = getMessages(threadId, includeScheduledMessages = false)
-                    messages.chunked(30).forEach { currentMessages ->
-                        messagesDB.insertMessages(*currentMessages.toTypedArray())
-                    }
-                }
-            }
         }
     }
 
