@@ -80,6 +80,16 @@ class SettingsActivity : SimpleActivity() {
             }
         }
 
+    // the filter rules file, tied to this screen so that a result survives its recreation
+    private val saveFilterRulesFile =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(FILTER_RULES_MIME_TYPE)) { uri ->
+            uri?.let { saveFilterRules(it) }
+        }
+    private val openFilterRulesFile =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            uri?.let { loadFilterRules(it) }
+        }
+
     private val binding by viewBinding(ActivitySettingsBinding::inflate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,7 +112,11 @@ class SettingsActivity : SimpleActivity() {
         setupUseEnglish()
         setupLanguage()
         setupManageBlockedNumbers()
-        setupFilterSettings(binding)
+        setupFilterSettings(
+            binding,
+            exportRules = { saveFilterRulesFile.launch(FILTER_RULES_FILE_NAME) },
+            importRules = { openFilterRulesFile.launch(arrayOf(FILTER_RULES_MIME_TYPE, "*/*")) }
+        )
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
