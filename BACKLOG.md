@@ -7,6 +7,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
 - `feat/unread-ignores-folders`: the inbox's unread state (bold, the Unread chip, the unread number) counts only messages that are not in a folder. Decision: pending.
+- `feat/rules-export-import`: export the filter rules (Spam included) and folders to a file, and import them again, so a reinstall or a new phone keeps them. Built first to carry the rules across the one reinstall the lost signing key forces. Decision: pending.
 
 ## Fixed, waiting for testing on the phone
 
