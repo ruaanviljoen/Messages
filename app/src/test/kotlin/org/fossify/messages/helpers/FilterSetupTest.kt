@@ -80,7 +80,7 @@ class FilterSetupTest {
     @Test
     fun aHandWrittenFileReplacesTheRulesAndReusesFolders() = background {
         addRule("Bank", FilterRule(position = 0, folderId = 0, sender = "OLD", keywords = ""))
-        val file = "﻿" + """
+        val file = "\uFEFF" + """
             {"rules": [
                 {"spam": true, "keywords": ["opt out"], "neverApplyTo": ["0820000002"]},
                 {"folder": "bank", "keywords": ["purchase"], "deleteAfterDays": 3},

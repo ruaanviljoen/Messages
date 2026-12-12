@@ -9,6 +9,7 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.R
 import org.fossify.messages.databinding.ActivitySettingsBinding
 import org.fossify.messages.dialogs.FilterRunDialog
+import org.fossify.messages.helpers.DELETE_AFTER_CHOICES
 import org.fossify.messages.helpers.FilterSetup
 import org.fossify.messages.helpers.exportFilterSetup
 import org.fossify.messages.helpers.importFilterSetup
@@ -65,7 +66,8 @@ fun SimpleActivity.loadFilterRules(uri: Uri) {
         }.mapCatching { parseFilterSetup(it).getOrThrow() }
         runOnUiThread {
             setup.onSuccess { confirmImport(it) }.onFailure {
-                toast(getString(R.string.filter_rules_not_a_file, it.message.orEmpty()))
+                // the parser's message can run over several lines; its first says what is wrong
+                toast(getString(R.string.filter_rules_not_a_file, it.message?.lineSequence()?.first().orEmpty()))
             }
         }
     }
@@ -79,7 +81,10 @@ private fun SimpleActivity.confirmImport(setup: FilterSetup) {
         R.plurals.filter_rules_import_question_no_spam
     }
     var question = resources.getQuantityString(questionId, count, count)
-    if (setup.rules.any { it.deleteAfterDays > 0 }) {
+    val deletes = setup.rules.any { rule ->
+        !(rule.spam && rule.archive) && DELETE_AFTER_CHOICES.any { it.first == rule.deleteAfterDays && it.first > 0 }
+    }
+    if (deletes) {
         question += " " + getString(R.string.filter_rules_import_deletes)
     }
     ConfirmationDialog(this, question) {
