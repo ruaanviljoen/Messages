@@ -1,11 +1,7 @@
 package org.fossify.messages.activities
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.contract.ActivityResultContracts
 import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.toast
@@ -28,14 +24,19 @@ private fun SimpleActivity.offerFilterRun(showIfNoChanges: Boolean = false) {
     FilterRunDialog(this, showIfNoChanges) { runNumber == latestFilterRun }
 }
 
-fun SimpleActivity.setupFilterSettings(binding: ActivitySettingsBinding) = binding.apply {
+/** Sets up the rows. Saving and reading the rules file go through the screen's own file pickers. */
+fun SimpleActivity.setupFilterSettings(
+    binding: ActivitySettingsBinding,
+    exportRules: () -> Unit,
+    importRules: () -> Unit
+) = binding.apply {
     settingsFilterRulesHolder.setOnClickListener {
         startActivity(Intent(this@setupFilterSettings, FilterRulesActivity::class.java))
     }
 
     settingsRunFiltersHolder.setOnClickListener { offerFilterRun(showIfNoChanges = true) }
-    settingsExportRulesHolder.setOnClickListener { exportFilterRules() }
-    settingsImportRulesHolder.setOnClickListener { importFilterRules() }
+    settingsExportRulesHolder.setOnClickListener { exportRules() }
+    settingsImportRulesHolder.setOnClickListener { importRules() }
 
     // this fork has no recycle bin, see Config.useRecycleBin
     settingsRecycleBinLabel.beGone()
@@ -44,30 +45,27 @@ fun SimpleActivity.setupFilterSettings(binding: ActivitySettingsBinding) = bindi
     settingsRecycleBinDivider.beGone()
 }
 
-// Saves the rules to a file the user chooses.
-private fun SimpleActivity.exportFilterRules() {
-    pickDocument(ActivityResultContracts.CreateDocument(FILTER_RULES_MIME_TYPE), FILTER_RULES_FILE_NAME) { uri ->
-        ensureBackgroundThread {
-            val written = runCatching {
-                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(exportFilterSetup().toByteArray()) }
-            }.isSuccess
-            toast(if (written) R.string.filter_rules_exported else R.string.filter_rules_not_saved)
-        }
+/** Saves the rules to [uri], a file the user chose. */
+fun SimpleActivity.saveFilterRules(uri: Uri) {
+    ensureBackgroundThread {
+        val written = runCatching {
+            val stream = contentResolver.openOutputStream(uri, "wt") ?: error("no file to write to")
+            stream.use { it.write(exportFilterSetup().toByteArray()) }
+        }.isSuccess
+        toast(if (written) R.string.filter_rules_exported else R.string.filter_rules_not_saved)
     }
 }
 
-// Reads rules from a file the user chooses and, once confirmed, replaces the current rules with them.
-private fun SimpleActivity.importFilterRules() {
-    pickDocument(ActivityResultContracts.OpenDocument(), arrayOf(FILTER_RULES_MIME_TYPE, "*/*")) { uri ->
-        ensureBackgroundThread {
-            val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.reader().readText() } }.getOrNull()
-            val setup = text?.let { parseFilterSetup(it) }
-            runOnUiThread {
-                if (setup == null) {
-                    toast(R.string.filter_rules_not_a_file)
-                } else {
-                    confirmImport(setup)
-                }
+/** Reads rules from [uri], a file the user chose, and once confirmed replaces the current rules with them. */
+fun SimpleActivity.loadFilterRules(uri: Uri) {
+    ensureBackgroundThread {
+        val setup = runCatching {
+            val stream = contentResolver.openInputStream(uri) ?: error("the file could not be opened")
+            stream.use { it.reader().readText() }
+        }.mapCatching { parseFilterSetup(it).getOrThrow() }
+        runOnUiThread {
+            setup.onSuccess { confirmImport(it) }.onFailure {
+                toast(getString(R.string.filter_rules_not_a_file, it.message.orEmpty()))
             }
         }
     }
@@ -75,37 +73,25 @@ private fun SimpleActivity.importFilterRules() {
 
 private fun SimpleActivity.confirmImport(setup: FilterSetup) {
     val count = setup.rules.count { !it.spam }
-    val question = resources.getQuantityString(R.plurals.filter_rules_import_question, count, count)
+    val questionId = if (setup.rules.any { it.spam }) {
+        R.plurals.filter_rules_import_question
+    } else {
+        R.plurals.filter_rules_import_question_no_spam
+    }
+    var question = resources.getQuantityString(questionId, count, count)
+    if (setup.rules.any { it.deleteAfterDays > 0 }) {
+        question += " " + getString(R.string.filter_rules_import_deletes)
+    }
     ConfirmationDialog(this, question) {
         ensureBackgroundThread {
-            importFilterSetup(setup)
+            val imported = runCatching { importFilterSetup(setup) }.isSuccess
             runOnUiThread {
-                toast(R.string.filter_rules_imported)
-                offerFilterRun()
+                toast(if (imported) R.string.filter_rules_imported else R.string.filter_rules_not_imported)
+                if (imported) offerFilterRun()
             }
         }
     }
 }
 
-// Opens the system's file picker once and hands the chosen file to [onPicked].
-private fun <I> SimpleActivity.pickDocument(
-    contract: ActivityResultContract<I, Uri?>,
-    input: I,
-    onPicked: (Uri) -> Unit
-) {
-    var launcher: ActivityResultLauncher<I>? = null
-    launcher = activityResultRegistry.register("filter_rules_file", contract) { uri ->
-        launcher?.unregister()
-        uri?.let(onPicked)
-    }
-    try {
-        launcher.launch(input)
-    } catch (_: ActivityNotFoundException) {
-        launcher.unregister()
-        toast(org.fossify.commons.R.string.no_app_found)
-    }
-}
-
-private const val FILTER_RULES_MIME_TYPE = "application/json"
-private const val FILTER_RULES_FILE_NAME = "mzansi-messages-filter-rules.json"
-
+const val FILTER_RULES_MIME_TYPE = "application/json"
+const val FILTER_RULES_FILE_NAME = "mzansi-messages-filter-rules.json"

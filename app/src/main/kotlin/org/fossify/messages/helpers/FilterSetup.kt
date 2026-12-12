@@ -30,11 +30,13 @@ data class RuleSetup(
     val archive: Boolean = false
 )
 
+// Unknown keys are refused, so that a misspelt key in a hand-written file is reported instead of dropped.
 private val json = Json {
     prettyPrint = true
-    ignoreUnknownKeys = true
     encodeDefaults = true
 }
+
+private const val BYTE_ORDER_MARK = "\uFEFF"
 
 /** The rules as a file's text. Run it off the main thread. */
 fun Context.exportFilterSetup(): String {
@@ -56,11 +58,25 @@ fun Context.exportFilterSetup(): String {
     return json.encodeToString(FilterSetup.serializer(), FilterSetup(rules = rules))
 }
 
-/** Reads a file's text, or returns null if it is not a filter rules file. */
-fun parseFilterSetup(text: String): FilterSetup? =
-    runCatching { json.decodeFromString(FilterSetup.serializer(), text) }.getOrNull()?.takeIf { setup ->
-        setup.version <= FORMAT_VERSION && setup.rules.all { it.spam || it.folder.isNotBlank() }
+/**
+ * Reads a file's text. It fails, with a message that says what is wrong, for a file that is not a filter rules file or
+ * that holds a rule the app could not use.
+ */
+fun parseFilterSetup(text: String): Result<FilterSetup> = runCatching {
+    // some editors start a file with a byte order mark
+    val setup = json.decodeFromString(FilterSetup.serializer(), text.removePrefix(BYTE_ORDER_MARK))
+    require(setup.version <= FORMAT_VERSION) { "it was made by a newer version of the app" }
+    require(setup.rules.count { it.spam } <= 1) { "it has more than one Spam rule" }
+    setup.rules.forEachIndexed { index, rule ->
+        if (!rule.spam) {
+            require(rule.folder.isNotBlank()) { "rule ${index + 1} has no folder" }
+            require(rule.sender.isNotBlank() || rule.keywords.any { it.isNotBlank() }) {
+                "rule ${index + 1} has neither a sender nor keywords"
+            }
+        }
     }
+    setup
+}
 
 /**
  * Replaces the filter rules with [setup]'s: the Spam rule takes the file's Spam settings, and the user's rules are
@@ -68,8 +84,11 @@ fun parseFilterSetup(text: String): FilterSetup? =
  * thread.
  */
 fun Context.importFilterSetup(setup: FilterSetup) {
-    // all or nothing: a failure part way must not leave half of the rules replaced
     val spam = getSpamRule()
+    // marked before as well as after, so that an auto-delete check running meanwhile never sees the new rules with
+    // the old time
+    markFiltersChanged()
+    // all or nothing: a failure part way must not leave half of the rules replaced
     FilterDatabase.getInstance(this).runInTransaction { replaceRules(setup, spam) }
     filterRulesDB.deleteUnusedFolders()
     markFiltersChanged()
@@ -81,7 +100,7 @@ private fun Context.replaceRules(setup: FilterSetup, spam: FilterRule) {
     }
 
     filterRulesDB.getRules().filterNot { it.isSpam }.forEach { filterRulesDB.deleteRule(it) }
-    val folders = filterRulesDB.getFolders().associateByTo(HashMap()) { it.name.lowercase() }
+    val folders = filterRulesDB.getFolders().associateByTo(HashMap()) { it.name.trim().lowercase() }
     setup.rules.filterNot { it.spam }.forEachIndexed { index, saved ->
         val name = saved.folder.trim()
         val folder = folders.getOrPut(name.lowercase()) {
@@ -92,13 +111,16 @@ private fun Context.replaceRules(setup: FilterSetup, spam: FilterRule) {
     }
 }
 
-// [rule] with this saved rule's settings; a "Delete after" that the app does not offer is read as never.
+// [rule] with this saved rule's settings. A "Delete after" that the app does not offer is read as never, and an
+// archiving Spam rule deletes nothing, as in the rule dialog.
 private fun RuleSetup.applyTo(rule: FilterRule) = rule.copy(
     sender = sender.trim(),
     keywords = keywords.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n"),
     exemptSenders = neverApplyTo.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n"),
     applyToContacts = !ignoreSavedContacts,
     notify = notify && !rule.isSpam,
-    deleteAfterDays = deleteAfterDays.takeIf { days -> DELETE_AFTER_CHOICES.any { it.first == days } } ?: 0,
+    deleteAfterDays = deleteAfterDays.takeIf { days ->
+        !(rule.isSpam && archive) && DELETE_AFTER_CHOICES.any { it.first == days }
+    } ?: 0,
     action = if (rule.isSpam && archive) SPAM_ACTION_ARCHIVE else SPAM_ACTION_MOVE
 )
