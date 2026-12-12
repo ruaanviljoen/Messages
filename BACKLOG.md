@@ -6,11 +6,13 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `feat/unread-ignores-folders`: the inbox's unread state (bold, the Unread chip, the unread number) counts only messages that are not in a folder. Decision: pending.
-- `feat/rules-export-import`: export the filter rules (Spam included) and folders to a file, and import them again, so a reinstall or a new phone keeps them. Built first to carry the rules across the one reinstall the lost signing key forces. Decision: pending.
+None at the moment.
 
 ## Fixed, waiting for testing on the phone
 
+- The inbox's unread state (bold, the Unread chip, the unread number) leaves out unread messages that are in folders, counted fresh from the phone. A folder list shows a conversation unread only while that folder's own messages are.
+- Settings > Filters can export the filter rules to a file and import them again, replacing the current rules after asking.
+- APKs are signed with a permanent key kept in the owner's private Google Drive (see FORK.md). The old debug key was lost when the session moved to a new machine, so one reinstall is needed; the rules were carried over with an import file written from screenshots.
 - Folders are chips above the inbox (All, Unread, then one per folder in rule order, scrolling sideways). A folder chip shows that folder in place, with its actions and search; a dot marks unread folders; Back returns to All. Folders left the main menu; Spam stays there.
 - Rules show "Ignore saved contacts", ticked for new rules and hidden while a rule names its sender; a rule with a sender always applies to that sender.
 - The Spam rule is in the Filter rules list, pinned first and not deletable. Every rule has "Never apply to" (numbers or names); the old Spam exemptions moved into the Spam rule. Settings > Filters has Filter rules and Run filters on existing messages. A hint under Spam explains rules until the first one is added.
