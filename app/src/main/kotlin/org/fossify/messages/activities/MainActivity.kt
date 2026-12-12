@@ -73,7 +73,9 @@ class MainActivity : SimpleActivity() {
     // The "Unread" chip under the search bar narrows the conversation list.
     private var lastConversations = ArrayList<Conversation>()
     private var lastConversationsCached = false
-    private val inboxLoader by lazy { InboxLoader(this, show = ::setupConversations) }
+    private val inboxLoader by lazy {
+        InboxLoader(this, show = ::setupConversations, loading = { binding.conversationsProgressBar.show() })
+    }
     private val readFilter by lazy { InboxChips(this, binding.readFilter) { onFilterChanged() } }
     private val folderList by lazy { FolderList(this, binding.folderView) }
     private var bus: EventBus? = null
@@ -304,7 +306,8 @@ class MainActivity : SimpleActivity() {
                 activity = this,
                 recyclerView = binding.conversationsList,
                 onRefresh = { notifyDatasetChanged() },
-                itemClick = { handleConversationClick(it) }
+                itemClick = { handleConversationClick(it) },
+                onRemoved = inboxLoader::hide,
             )
 
             binding.conversationsList.adapter = currAdapter

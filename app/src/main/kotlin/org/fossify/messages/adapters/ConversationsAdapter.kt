@@ -33,7 +33,9 @@ class ConversationsAdapter(
     activity: SimpleActivity,
     recyclerView: MyRecyclerView,
     onRefresh: () -> Unit,
-    itemClick: (Any) -> Unit
+    itemClick: (Any) -> Unit,
+    // gets the conversations just deleted or archived, on the main thread
+    private val onRemoved: (Set<Long>) -> Unit = {},
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_conversations
 
@@ -173,31 +175,26 @@ class ConversationsAdapter(
         val conversationsToRemove =
             currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         // stops at the first conversation that cannot be archived, which means the phone cannot archive
+        val archivedIds = mutableSetOf<Long>()
         val archived = conversationsToRemove.all {
             activity.archiveConversationForUser(it.threadId).also { archived ->
-                if (archived) activity.notificationManager.cancel(it.threadId.hashCode())
+                if (archived) {
+                    activity.notificationManager.cancel(it.threadId.hashCode())
+                    archivedIds += it.threadId
+                }
             }
         }
         if (!archived) {
             activity.toast(R.string.archive_not_available)
         }
+        removeAndRefresh(archivedIds)
+    }
 
-        val newList = try {
-            currentList.toMutableList().apply { removeAll(conversationsToRemove) }
-        } catch (ignored: Exception) {
-            currentList.toMutableList()
-        }
-
+    private fun removeAndRefresh(threadIds: Set<Long>) {
         activity.runOnUiThread {
-            if (newList.none { selectedKeys.contains(it.hashCode()) }) {
-                refreshConversations()
-                finishActMode()
-            } else {
-                submitList(newList)
-                if (newList.isEmpty()) {
-                    refreshConversations()
-                }
-            }
+            onRemoved(threadIds)
+            refreshConversations()
+            finishActMode()
         }
     }
 
@@ -212,24 +209,7 @@ class ConversationsAdapter(
             activity.deleteConversation(it.threadId)
             activity.notificationManager.cancel(it.threadId.hashCode())
         }
-
-        val newList = try {
-            currentList.toMutableList().apply { removeAll(conversationsToRemove) }
-        } catch (ignored: Exception) {
-            currentList.toMutableList()
-        }
-
-        activity.runOnUiThread {
-            if (newList.none { selectedKeys.contains(it.hashCode()) }) {
-                refreshConversations()
-                finishActMode()
-            } else {
-                submitList(newList)
-                if (newList.isEmpty()) {
-                    refreshConversations()
-                }
-            }
-        }
+        removeAndRefresh(conversationsToRemove.map { it.threadId }.toSet())
     }
 
     private fun renameConversation(conversation: Conversation) {
