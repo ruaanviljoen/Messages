@@ -115,7 +115,8 @@ class InboxLoadingTest {
         loader.hide(listOf(CHANGED))
         releaseOlderLoad.countDown()
         repeat(SETTLE_ROUNDS) { waitFor { true } }
-        assertNeverShownAfterTheChange(CHANGED)
+        // once when hidden, and once more when the failed load ends, which also ends the loading bar
+        assertEquals(listOf(listOf(KEPT), listOf(KEPT)), shown.drop(shownBeforeTheChange))
 
         // the next load works and is asked for after the change
         loader.load()

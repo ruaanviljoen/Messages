@@ -71,13 +71,15 @@ class InboxLoader(
             loading()
         }
         ensureBackgroundThread {
-            val stored = try {
-                loadOnce(showSaved = first)
+            var stored: List<Conversation>? = null
+            try {
+                stored = loadOnce(showSaved = first)
             } catch (e: Exception) {
                 Log.e(TAG, "Loading the inbox failed", e)
-                null
+            } finally {
+                val loaded = stored != null
+                mainThread.post { finish(covered, loaded) }
             }
-            mainThread.post { finish(covered, loaded = stored != null) }
 
             // Keeping every message, on the first run, is slow, so later loads do not wait for it.
             if (stored != null && context.config.appRunCount == 1 && !messagesSaved.getAndSet(true)) {
