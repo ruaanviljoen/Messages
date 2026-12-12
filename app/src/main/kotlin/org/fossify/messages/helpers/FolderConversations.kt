@@ -36,17 +36,25 @@ fun Context.deleteConversationFromFolder(threadId: Long, folderId: Long) {
 }
 
 /**
- * The conversations that have messages in a folder, each with its newest message there as the snippet. Run it off the
- * main thread.
+ * The conversations that have messages in a folder, each with its newest message there as the snippet, and unread
+ * only while it has unread messages in the folder. Run it off the main thread.
  */
 fun Context.getFolderConversations(folderId: Long): ArrayList<Conversation> {
+    val unread = getUnreadInFolder(folderId)
     return filteredDB.getFolder(folderId).groupBy { it.threadId }.mapNotNullTo(ArrayList()) { (threadId, entries) ->
         val newest = entries.sortedByDescending { it.date }.firstNotNullOfOrNull { entry ->
             getFilteredText(entry)?.let { it to entry.date }
         } ?: return@mapNotNullTo null
         val conversation = conversationsDB.getConversationWithThreadId(threadId)
             ?: getConversations(threadId).firstOrNull()
-        conversation?.copy(snippet = newest.first, date = newest.second)
+        // unread only while the folder's own messages are, not the conversation's inbox messages
+        val unreadHere = unread[threadId] ?: 0
+        conversation?.copy(
+            snippet = newest.first,
+            date = newest.second,
+            read = unreadHere == 0,
+            unreadCount = unreadHere
+        )
     }
 }
 
@@ -70,9 +78,10 @@ private fun Context.getFilteredText(entry: FilteredMessage): String? {
 }
 
 /**
- * [conversations] as the inbox shows them: without the ones whose messages are all in folders, and with the newest
- * message that isn't in a folder as the snippet and date. A conversation that can't be read is shown unchanged. What it
- * finds is stored for [withoutStoredSpamOnly]. Run it off the main thread.
+ * [conversations] as the inbox shows them: without the ones whose messages are all in folders, with the newest
+ * message that isn't in a folder as the snippet and date, and unread only for messages that aren't in a folder. A
+ * conversation that can't be read is shown unchanged. What it finds is stored for [withoutStoredSpamOnly]. Run it off
+ * the main thread.
  */
 @Suppress("TooGenericExceptionCaught", "SwallowedException")
 fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conversation> {
@@ -99,7 +108,7 @@ fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conver
         }
     }
     spamThreadsDB.replaceAll(threads)
-    return shown
+    return shown.withoutFiledUnread(getUnreadCounts())
 }
 
 /**
@@ -108,7 +117,7 @@ fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conver
  */
 fun Context.withoutStoredSpamOnly(conversations: List<Conversation>): ArrayList<Conversation> {
     val threads = spamThreadsDB.getAll().associateBy { it.threadId }
-    return conversations.mapNotNullTo(ArrayList()) { conversation ->
+    val shown = conversations.mapNotNull { conversation ->
         val thread = threads[conversation.threadId]?.takeIf { it.conversationDate == conversation.date }
         when {
             thread == null -> conversation
@@ -116,6 +125,7 @@ fun Context.withoutStoredSpamOnly(conversations: List<Conversation>): ArrayList<
             else -> conversation.copy(snippet = thread.snippet, date = thread.snippetDate)
         }
     }
+    return shown.withoutFiledUnread(getUnreadCounts())
 }
 
 /**
@@ -155,35 +165,3 @@ fun Context.getFoldersInRuleOrder(): List<FilterFolder> {
     val order = filterRulesDB.getRules().filterNot { it.isSpam }.map { it.folderId }.distinct()
     return filterRulesDB.getFolders().sortedBy { folder -> order.indexOf(folder.id).takeIf { it >= 0 } ?: order.size }
 }
-
-/**
- * The folders that hold unread messages. Only the filed messages are read, in batches, and an entry whose id now
- * belongs to another message is skipped. Run it off the main thread.
- */
-fun Context.getFoldersWithUnread(): Set<Long> {
-    val folders = HashSet<Long>()
-    val (mms, sms) = filteredDB.getFiled().partition { it.isMMS }
-    sms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
-        val entries = batch.associateBy { it.id }
-        val selection = "${Sms.READ} = 0 AND ${Sms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
-        queryCursor(Sms.CONTENT_URI, arrayOf(Sms._ID, Sms.DATE), selection) { cursor ->
-            val entry = entries[cursor.getLongValue(Sms._ID)] ?: return@queryCursor
-            if ((cursor.getLongValue(Sms.DATE) / MILLIS_PER_SECOND).toInt() == entry.date) {
-                folders += entry.folderId
-            }
-        }
-    }
-    mms.chunked(QUERY_BATCH_SIZE).forEach { batch ->
-        val entries = batch.associateBy { it.id }
-        val selection = "${Mms.READ} = 0 AND ${Mms._ID} IN (${batch.joinToString(",") { it.id.toString() }})"
-        queryCursor(Mms.CONTENT_URI, arrayOf(Mms._ID, Mms.DATE), selection) { cursor ->
-            val entry = entries[cursor.getLongValue(Mms._ID)] ?: return@queryCursor
-            if (cursor.getLongValue(Mms.DATE).toInt() == entry.date) {
-                folders += entry.folderId
-            }
-        }
-    }
-    return folders
-}
-
-private const val QUERY_BATCH_SIZE = 500
