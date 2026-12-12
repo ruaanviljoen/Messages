@@ -76,4 +76,14 @@
         <item quantity="one">Archive conversation</item>
         <item quantity="other">Archive %d conversations</item>
     </plurals>
+    <string name="export_filter_rules">Export filter rules</string>
+    <string name="import_filter_rules">Import filter rules</string>
+    <string name="filter_rules_exported">Filter rules saved</string>
+    <string name="filter_rules_not_saved">The filter rules could not be saved</string>
+    <string name="filter_rules_not_a_file">This file does not hold filter rules</string>
+    <string name="filter_rules_imported">Filter rules imported</string>
+    <plurals name="filter_rules_import_question">
+        <item quantity="one">Replace your filter rules with the Spam rule and %d rule in this file? Your current rules are removed; your messages are not.</item>
+        <item quantity="other">Replace your filter rules with the Spam rule and %d rules in this file? Your current rules are removed; your messages are not.</item>
+    </plurals>
 </resources>
