@@ -155,6 +155,8 @@ class InboxLoader(
         checking = false
         if (checked) {
             checkedOnce = true
+            // a quick read started before this check may have shown the list as the saved copy on start
+            lastCached = false
             RemovedConversations.forgetBefore(started)
             showWithoutRemoved()
         }
