@@ -58,6 +58,7 @@ import org.fossify.messages.helpers.MAX_MESSAGE_LENGTH
 import org.fossify.messages.helpers.MESSAGES_LIMIT
 import org.fossify.messages.helpers.MessagingCache
 import org.fossify.messages.helpers.NotificationHelper
+import org.fossify.messages.helpers.RemovedConversations
 import org.fossify.messages.helpers.ShortcutHelper
 import org.fossify.messages.helpers.generateRandomId
 import org.fossify.messages.helpers.filteredDB
@@ -864,6 +865,7 @@ fun Context.removeAllArchivedConversations(callback: (() -> Unit)? = null) {
 }
 
 fun Context.deleteConversation(threadId: Long) {
+    RemovedConversations.mark(threadId)
     filteredDB.deleteThread(threadId)
     var uri = Sms.CONTENT_URI
     val selection = "${Sms.THREAD_ID} = ?"
@@ -892,6 +894,7 @@ fun Context.deleteConversation(threadId: Long) {
     if(shortcutHelper.getShortcut(threadId) != null) {
         shortcutHelper.removeShortcutForThread(threadId)
     }
+    RemovedConversations.mark(threadId)
 }
 
 fun Context.checkAndDeleteOldRecycleBinMessages(callback: (() -> Unit)? = null) {
@@ -949,6 +952,7 @@ fun Context.restoreMessageFromRecycleBin(id: Long) {
 }
 
 fun Context.updateConversationArchivedStatus(threadId: Long, archived: Boolean) {
+    if (archived) RemovedConversations.mark(threadId) else RemovedConversations.unmark(threadId)
     val uri = Threads.CONTENT_URI
     val values = ContentValues().apply {
         put(Threads.ARCHIVED, archived)
@@ -963,13 +967,16 @@ fun Context.updateConversationArchivedStatus(threadId: Long, archived: Boolean) 
             && config.isArchiveAvailable
         ) {
             config.isArchiveAvailable = false
+            RemovedConversations.unmark(threadId)
             return
         } else {
+            RemovedConversations.unmark(threadId)
             throw sqliteException
         }
     }
     if (archived) {
         conversationsDB.moveToArchive(threadId)
+        RemovedConversations.mark(threadId)
     } else {
         conversationsDB.unarchive(threadId)
     }

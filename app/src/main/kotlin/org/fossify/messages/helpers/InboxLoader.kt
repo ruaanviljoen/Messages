@@ -10,75 +10,98 @@ import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.models.Conversation
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Loads the inbox list from the app's saved copy and the phone's message store, which updates the saved copy.
+ * Loads the inbox list. Each [load] shows the app's saved copy at once, which deleting, archiving and reading update
+ * straight away, and then checks the phone's message store in the background, which is slow and updates the saved copy.
  *
- * Only one load runs at a time. A load asked for while one runs waits, and any number of such requests lead to one
- * more load. The saved copy is shown only on the first load; later loads show [loading] and then one updated list.
- * [show] gets each list on the main thread, and whether it is the saved copy. Call [load] and [hide] on the main
- * thread.
+ * Only one check of the store runs at a time; any number of loads asked for while one runs lead to one more. Of the
+ * lists read, only the one read last is shown, so an older read never replaces a newer one. Conversations in
+ * [RemovedConversations] are never shown. [show] gets each list on the main thread, and whether it is the saved copy
+ * read on start. Call [load] and [showWithoutRemoved] on the main thread.
  */
 class InboxLoader(
     private val context: Context,
     private val show: (conversations: ArrayList<Conversation>, cached: Boolean) -> Unit,
-    private val loading: () -> Unit = {},
     private val readStore: () -> List<Conversation> = { context.readConversationStore() },
 ) {
     private val mainThread = Handler(Looper.getMainLooper())
-    private var running = false
-    private var pending = false
-    private var shownOnce = false
-    private var requests = 0
+    private val reads = AtomicLong()
     private val messagesSaved = AtomicBoolean(false)
-
-    // conversations just deleted or archived, with the number of loads asked for until then
-    private val hidden = mutableMapOf<Long, Int>()
+    private var checking = false
+    private var checkPending = false
+    private var reading = false
+    private var readPending = false
+    private var checkedOnce = false
+    private var shownOnce = false
+    private var lastRead = 0L
     private var lastList = ArrayList<Conversation>()
     private var lastCached = false
 
     fun load() {
-        requests++
-        if (running) {
-            pending = true
+        if (reading) {
+            readPending = true
         } else {
-            start()
+            startRead()
+        }
+        if (checking) {
+            checkPending = true
+        } else {
+            startCheck()
         }
     }
 
-    /**
-     * Takes conversations off the list at once, after they were deleted or archived. Loads asked for earlier may have
-     * read them before the change, so they stay off until a load asked for afterwards has finished.
-     */
-    fun hide(threadIds: Collection<Long>) {
-        threadIds.forEach { hidden[it] = requests }
+    /** Shows the list again at once without conversations just deleted or archived. */
+    fun showWithoutRemoved() {
         if (shownOnce) {
-            deliver(lastList, lastCached)
-        }
-        // showing the list hid the loading bar
-        if (running) {
-            loading()
+            deliver(lastList, lastCached, lastRead)
         }
     }
 
-    // the message store can fail in many ways on different phones, and a failed load must not stop later ones
+    // Until the store has been checked once, as on the first run, the saved copy may be empty or old.
     @Suppress("TooGenericExceptionCaught")
-    private fun start() {
-        running = true
-        val covered = requests
-        val first = !shownOnce
-        if (!first) {
-            loading()
-        }
+    private fun startRead() {
+        reading = true
+        val cached = !checkedOnce
         ensureBackgroundThread {
+            val read = reads.incrementAndGet()
+            var conversations: ArrayList<Conversation>? = null
+            try {
+                conversations = context.withoutStoredSpamOnly(context.conversationsDB.getNonArchived())
+            } catch (e: Exception) {
+                Log.e(TAG, "Reading the saved conversations failed", e)
+            } finally {
+                mainThread.post {
+                    conversations?.let { deliver(it, cached, read) }
+                    finishRead()
+                }
+            }
+        }
+    }
+
+    private fun finishRead() {
+        reading = false
+        if (readPending) {
+            readPending = false
+            startRead()
+        }
+    }
+
+    // the message store can fail in many ways on different phones, and a failed check must not stop later ones
+    @Suppress("TooGenericExceptionCaught")
+    private fun startCheck() {
+        checking = true
+        ensureBackgroundThread {
+            val started = RemovedConversations.now()
             var stored: List<Conversation>? = null
             try {
-                stored = loadOnce(showSaved = first)
+                stored = checkStore()
             } catch (e: Exception) {
                 Log.e(TAG, "Loading the inbox failed", e)
             } finally {
-                val loaded = stored != null
-                mainThread.post { finish(covered, loaded) }
+                val checked = stored != null
+                mainThread.post { finishCheck(started, checked) }
             }
 
             // Keeping every message, on the first run, is slow, so later loads do not wait for it.
@@ -89,11 +112,11 @@ class InboxLoader(
     }
 
     // Returns the conversations read from the message store.
-    private fun loadOnce(showSaved: Boolean): List<Conversation> {
+    private fun checkStore(): List<Conversation> {
         val conversations = try {
-            ArrayList(context.conversationsDB.getNonArchived())
+            context.conversationsDB.getNonArchived()
         } catch (_: Exception) {
-            ArrayList()
+            listOf()
         }
 
         val archived = try {
@@ -102,46 +125,42 @@ class InboxLoader(
             listOf()
         }
 
-        if (showSaved) {
-            val inboxConversations = context.withoutStoredSpamOnly(conversations)
-            mainThread.post { deliver(inboxConversations, cached = true) }
-        }
         conversations.forEach {
             context.clearExpiredScheduledMessages(it.threadId)
         }
-        return loadFromStore(ArrayList(conversations + archived))
-    }
 
-    private fun loadFromStore(cachedConversations: ArrayList<Conversation>): List<Conversation> {
-        val conversations = readStore()
-        context.updateSavedConversations(conversations, cachedConversations)
+        val stored = readStore()
+        context.updateSavedConversations(stored, ArrayList(conversations + archived))
 
+        val read = reads.incrementAndGet()
         val allConversations = context.withoutSpamOnly(context.conversationsDB.getNonArchived())
-        mainThread.post { deliver(allConversations, cached = false) }
-        return conversations
+        mainThread.post { deliver(allConversations, cached = false, read) }
+        return stored
     }
 
-    private fun deliver(conversations: ArrayList<Conversation>, cached: Boolean) {
+    private fun deliver(conversations: ArrayList<Conversation>, cached: Boolean, read: Long) {
+        if (read < lastRead) {
+            return
+        }
         shownOnce = true
+        lastRead = read
         lastList = conversations
         lastCached = cached
-        show(conversations.filterNotTo(ArrayList()) { it.threadId in hidden }, cached)
+        show(conversations.filterNotTo(ArrayList()) { it.threadId in RemovedConversations }, cached)
     }
 
-    // A load that started after a change has read it, so what that change hid can show again if it is still there.
-    // A failed load showed nothing new, so it keeps everything hidden and shows the list again to end the loading bar.
-    private fun finish(covered: Int, loaded: Boolean) {
-        running = false
-        if (!loaded) {
-            if (shownOnce) {
-                deliver(lastList, lastCached)
-            }
-        } else if (hidden.values.removeAll { it < covered }) {
-            deliver(lastList, lastCached)
+    // A check that started after a change has read it, so what that change removed can show again if it is still
+    // there. A failed check read nothing new, so it keeps everything removed.
+    private fun finishCheck(started: Long, checked: Boolean) {
+        checking = false
+        if (checked) {
+            checkedOnce = true
+            RemovedConversations.forgetBefore(started)
+            showWithoutRemoved()
         }
-        if (pending) {
-            pending = false
-            start()
+        if (checkPending) {
+            checkPending = false
+            startCheck()
         }
     }
 

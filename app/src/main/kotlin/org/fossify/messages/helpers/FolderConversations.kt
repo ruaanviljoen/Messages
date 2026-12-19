@@ -88,21 +88,10 @@ fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conver
     val spam = filteredDB.getFiled().groupBy { it.threadId }
     val threads = ArrayList<SpamThread>()
     val shown = conversations.mapNotNullTo(ArrayList()) { conversation ->
-        val entries = spam[conversation.threadId]
-        if (entries == null || entries.maxOf { it.date } < conversation.date) {
-            return@mapNotNullTo conversation
-        }
-
         try {
-            val dates = entries.associate { (it.id to it.isMMS) to it.date }
-            val newest = newestNonSpam(conversation.threadId, dates)
-            threads += SpamThread(
-                threadId = conversation.threadId,
-                conversationDate = conversation.date,
-                snippet = newest?.first,
-                snippetDate = newest?.second ?: 0
-            )
-            newest?.let { (body, date) -> conversation.copy(snippet = body, date = date) }
+            val (inbox, thread) = inboxView(conversation, spam[conversation.threadId])
+            thread?.let(threads::add)
+            inbox
         } catch (e: Exception) {
             conversation
         }
@@ -112,20 +101,50 @@ fun Context.withoutSpamOnly(conversations: List<Conversation>): ArrayList<Conver
 }
 
 /**
- * Like [withoutSpamOnly], but quick enough to show the inbox at once on start: it uses what [withoutSpamOnly] last
- * found, for conversations that haven't changed since. Run it off the main thread.
+ * Like [withoutSpamOnly], but quick enough to show the inbox at once: it uses what [withoutSpamOnly] last found, and
+ * reads the message store only for conversations with filed messages that changed since. Run it off the main thread.
  */
+@Suppress("TooGenericExceptionCaught", "SwallowedException")
 fun Context.withoutStoredSpamOnly(conversations: List<Conversation>): ArrayList<Conversation> {
     val threads = spamThreadsDB.getAll().associateBy { it.threadId }
+    val spam by lazy { filteredDB.getFiled().groupBy { it.threadId } }
     val shown = conversations.mapNotNull { conversation ->
         val thread = threads[conversation.threadId]?.takeIf { it.conversationDate == conversation.date }
         when {
-            thread == null -> conversation
+            thread == null -> try {
+                inboxView(conversation, spam[conversation.threadId]).first
+            } catch (e: Exception) {
+                conversation
+            }
+
             thread.snippet == null -> null
             else -> conversation.copy(snippet = thread.snippet, date = thread.snippetDate)
         }
     }
     return shown.withoutFiledUnread(getUnreadCounts())
+}
+
+/**
+ * [conversation] as the inbox shows it, or null if all its messages are filed, and what to store about it for
+ * [withoutStoredSpamOnly], if anything. [filed] are its filed messages. Throws if the store can't be read.
+ */
+private fun Context.inboxView(
+    conversation: Conversation,
+    filed: List<FilteredMessage>?,
+): Pair<Conversation?, SpamThread?> {
+    if (filed == null || filed.maxOf { it.date } < conversation.date) {
+        return conversation to null
+    }
+
+    val dates = filed.associate { (it.id to it.isMMS) to it.date }
+    val newest = newestNonSpam(conversation.threadId, dates)
+    val thread = SpamThread(
+        threadId = conversation.threadId,
+        conversationDate = conversation.date,
+        snippet = newest?.first,
+        snippetDate = newest?.second ?: 0
+    )
+    return newest?.let { (body, date) -> conversation.copy(snippet = body, date = date) } to thread
 }
 
 /**

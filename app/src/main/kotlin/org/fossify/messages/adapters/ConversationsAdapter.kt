@@ -34,8 +34,8 @@ class ConversationsAdapter(
     recyclerView: MyRecyclerView,
     onRefresh: () -> Unit,
     itemClick: (Any) -> Unit,
-    // gets the conversations just deleted or archived, on the main thread
-    private val onRemoved: (Set<Long>) -> Unit = {},
+    // called on the main thread after conversations were deleted or archived
+    private val onRemoved: () -> Unit = {},
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_conversations
 
@@ -175,24 +175,20 @@ class ConversationsAdapter(
         val conversationsToRemove =
             currentList.filter { selectedKeys.contains(it.hashCode()) } as ArrayList<Conversation>
         // stops at the first conversation that cannot be archived, which means the phone cannot archive
-        val archivedIds = mutableSetOf<Long>()
         val archived = conversationsToRemove.all {
             activity.archiveConversationForUser(it.threadId).also { archived ->
-                if (archived) {
-                    activity.notificationManager.cancel(it.threadId.hashCode())
-                    archivedIds += it.threadId
-                }
+                if (archived) activity.notificationManager.cancel(it.threadId.hashCode())
             }
         }
         if (!archived) {
             activity.toast(R.string.archive_not_available)
         }
-        removeAndRefresh(archivedIds)
+        removeAndRefresh()
     }
 
-    private fun removeAndRefresh(threadIds: Set<Long>) {
+    private fun removeAndRefresh() {
         activity.runOnUiThread {
-            onRemoved(threadIds)
+            onRemoved()
             refreshConversations()
             finishActMode()
         }
@@ -209,7 +205,7 @@ class ConversationsAdapter(
             activity.deleteConversation(it.threadId)
             activity.notificationManager.cancel(it.threadId.hashCode())
         }
-        removeAndRefresh(conversationsToRemove.map { it.threadId }.toSet())
+        removeAndRefresh()
     }
 
     private fun renameConversation(conversation: Conversation) {

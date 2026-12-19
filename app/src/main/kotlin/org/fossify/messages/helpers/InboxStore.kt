@@ -28,9 +28,12 @@ internal fun Context.updateSavedConversations(
     conversations: List<Conversation>,
     cachedConversations: ArrayList<Conversation>,
 ) {
-    addNewConversations(conversations, cachedConversations)
-    removeDeletedConversations(conversations, cachedConversations)
-    updateChangedConversations(conversations, cachedConversations)
+    // in one go, so that a quick read of the saved copy never sees half of it
+    MessagesDatabase.getInstance(this).runInTransaction {
+        addNewConversations(conversations, cachedConversations)
+        removeDeletedConversations(conversations, cachedConversations)
+        updateChangedConversations(conversations, cachedConversations)
+    }
 }
 
 private fun Context.addNewConversations(
@@ -39,7 +42,8 @@ private fun Context.addNewConversations(
 ) {
     conversations.forEach { clonedConversation ->
         val threadIds = cachedConversations.map { it.threadId }
-        if (!threadIds.contains(clonedConversation.threadId)) {
+        // the store may have been read before the user deleted it
+        if (!threadIds.contains(clonedConversation.threadId) && clonedConversation.threadId !in RemovedConversations) {
             conversationsDB.insertOrUpdate(clonedConversation)
             cachedConversations.add(clonedConversation)
         }
@@ -92,7 +96,7 @@ private fun Context.updateChangedConversations(
 private fun Context.updateConversation(conversation: Conversation) {
     MessagesDatabase.getInstance(this).runInTransaction {
         val saved = conversationsDB.getConversationWithThreadId(conversation.threadId)
-        if (saved != null) {
+        if (saved != null && conversation.threadId !in RemovedConversations) {
             insertOrUpdateConversation(conversation.copy(isArchived = saved.isArchived), saved)
         }
     }
