@@ -6,7 +6,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `feat/inbox-loading`: one inbox load at a time, so deleted or archived conversations do not reappear. Waiting for testing on the phone.
+- `feat/inbox-loading`: the inbox shows its saved copy at once on every refresh and checks the phone's message store behind it, so deleted or archived conversations leave at once and do not reappear (option A). Waiting for testing on the phone.
 
 ## Fixed, waiting for testing on the phone
 
@@ -174,3 +174,6 @@ I would like to work on this. I have a small change that opens the contact when 
 
 It does not yet cover tapping the contact picture in the conversation list, which is what this issue asks for. That one needs a decision about how it should behave while conversations are being selected with press and hold. Would you accept a pull request for the title first, and should the picture be part of it?
 
+## Roadmap: inbox option B (to consider)
+
+Make the inbox change its list directly (remove on delete or archive, clear bold on read, reload one conversation on a new message) and read the whole message store only on app start and on return to the foreground. Faster, and it saves battery, because today every refresh still reads the whole store in the background. Before deciding, build a full prototype on its own branch and review how many upstream files and refresh senders it changes, to judge how maintainable it is.
