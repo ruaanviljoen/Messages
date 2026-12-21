@@ -6,10 +6,11 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `feat/inbox-loading`: the inbox shows its saved copy at once on every refresh and checks the phone's message store behind it, so deleted or archived conversations leave at once and do not reappear (option A). Waiting for testing on the phone.
+None at the moment.
 
 ## Fixed, waiting for testing on the phone
 
+- The inbox shows its saved copy at once on every refresh and checks the phone's message store in the background, one check at a time. Deleted or archived conversations leave the list at once and do not reappear (inbox option A, tested on the phone and merged).
 - The inbox's unread state (bold, the Unread chip, the unread number) leaves out unread messages that are in folders, counted fresh from the phone. A folder list shows a conversation unread only while that folder's own messages are.
 - Settings > Filters can export the filter rules to a file and import them again, replacing the current rules after asking.
 - APKs are signed with a permanent key kept in the owner's private Google Drive (see FORK.md). The old debug key was lost when the session moved to a new machine, so one reinstall is needed; the rules were carried over with an import file written from screenshots.
