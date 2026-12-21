@@ -33,7 +33,9 @@ class ConversationsAdapter(
     activity: SimpleActivity,
     recyclerView: MyRecyclerView,
     onRefresh: () -> Unit,
-    itemClick: (Any) -> Unit
+    itemClick: (Any) -> Unit,
+    // called on the main thread after conversations were deleted or archived
+    private val onRemoved: () -> Unit = {},
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_conversations
 
@@ -181,23 +183,14 @@ class ConversationsAdapter(
         if (!archived) {
             activity.toast(R.string.archive_not_available)
         }
+        removeAndRefresh()
+    }
 
-        val newList = try {
-            currentList.toMutableList().apply { removeAll(conversationsToRemove) }
-        } catch (ignored: Exception) {
-            currentList.toMutableList()
-        }
-
+    private fun removeAndRefresh() {
         activity.runOnUiThread {
-            if (newList.none { selectedKeys.contains(it.hashCode()) }) {
-                refreshConversations()
-                finishActMode()
-            } else {
-                submitList(newList)
-                if (newList.isEmpty()) {
-                    refreshConversations()
-                }
-            }
+            onRemoved()
+            refreshConversations()
+            finishActMode()
         }
     }
 
@@ -212,24 +205,7 @@ class ConversationsAdapter(
             activity.deleteConversation(it.threadId)
             activity.notificationManager.cancel(it.threadId.hashCode())
         }
-
-        val newList = try {
-            currentList.toMutableList().apply { removeAll(conversationsToRemove) }
-        } catch (ignored: Exception) {
-            currentList.toMutableList()
-        }
-
-        activity.runOnUiThread {
-            if (newList.none { selectedKeys.contains(it.hashCode()) }) {
-                refreshConversations()
-                finishActMode()
-            } else {
-                submitList(newList)
-                if (newList.isEmpty()) {
-                    refreshConversations()
-                }
-            }
-        }
+        removeAndRefresh()
     }
 
     private fun renameConversation(conversation: Conversation) {
