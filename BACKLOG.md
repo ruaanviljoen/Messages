@@ -6,7 +6,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-None at the moment.
+- `fix/selection-title`: the selection bar title stays on one line ("1 / 42" in the lists, "2 messages" in search). Waiting for testing on the phone.
 
 ## Fixed, waiting for testing on the phone
 
@@ -20,7 +20,7 @@ None at the moment.
 - Only the "Unread" filter chip is left above the inbox; with it off, every conversation shows.
 - A folder's screen has the same search bar and results as the inbox, limited to that folder. Both use one shared search component.
 - Each rule has "Delete after" (never, 2 days, 1 week, 2 weeks, 1 month). Running the filters shows how many messages it would delete permanently, including how many are in the inbox, and offers "Apply, don't delete". After any change to the rules, the background check (at most every 6 hours, on app start or when a message arrives) deletes only messages that become too old after that change; older ones need a confirmed run. Messages restored to the inbox are never deleted.
-- Search results have "Conversations" and "Messages" headings. The selection bar says "2 messages selected" in search and "2 conversations selected" in the conversation lists, and the search menu can archive the selected messages' conversations.
+- Search results have "Conversations" and "Messages" headings. The selection bar says "2 messages" in search and "2 / 42" in the conversation lists, and the search menu can archive the selected messages' conversations.
 - Message notifications have an Archive button, which marks the conversation read and archives it. It is left out for messages filed in a folder and on phones that cannot archive.
 - Archiving is relied on to carry over to other SMS apps, because it is stored in the phone's message store. Apps that are built well are assumed to read it.
 - The Spam folder lists conversations instead of single messages, and opening one shows the normal conversation screen with only its spam, instead of a pop-up.
