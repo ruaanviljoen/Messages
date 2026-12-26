@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Replaces Fossify Commons' selection bar title with the same view kept on one line, so a long title or a large
-     font ends with "…" instead of wrapping onto a line the bar has no room for. -->
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Replaces Fossify Commons' selection bar title with one that stays on one line and shrinks to fit. -->
+<org.fossify.messages.views.SelectionTitle xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/actionbar_title"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
