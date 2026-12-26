@@ -6,7 +6,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `fix/selection-title`: the selection bar title stays on one line ("1 / 42" in the lists, "2 messages" in search). Waiting for testing on the phone.
+- `fix/selection-title`: the selection bar shows the count without spaces ("99/2999"), shrinks it only when needed, and moves the call icon to the overflow menu on phones; search says "2 messages". Waiting for testing on the phone.
 
 ## Fixed, waiting for testing on the phone
 
