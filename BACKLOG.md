@@ -6,10 +6,11 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-- `fix/selection-title`: the selection bar shows the count without spaces ("99/2999"), shrinks it only when needed, and moves the call icon to the overflow menu on phones; search says "2 messages". Waiting for testing on the phone.
+None at the moment.
 
 ## Fixed, waiting for testing on the phone
 
+- The selection bar shows the count without spaces ("99/2999") and shrinks it only when needed. The call icon is in the overflow menu on phones, and search says "2 messages" (merged).
 - The inbox shows its saved copy at once on every refresh and checks the phone's message store in the background, one check at a time. Deleted or archived conversations leave the list at once and do not reappear (inbox option A, tested on the phone and merged).
 - The inbox's unread state (bold, the Unread chip, the unread number) leaves out unread messages that are in folders, counted fresh from the phone. A folder list shows a conversation unread only while that folder's own messages are.
 - Settings > Filters can export the filter rules to a file and import them again, replacing the current rules after asking.
