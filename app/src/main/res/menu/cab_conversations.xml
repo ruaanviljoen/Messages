@@ -18,9 +18,9 @@
     <item
         android:id="@+id/cab_dial_number"
         android:icon="@drawable/ic_phone_vector"
-        android:showAsAction="always"
+        android:showAsAction="ifRoom"
         android:title="@string/dial_number"
-        app:showAsAction="always" />
+        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/cab_archive"
         android:icon="@drawable/ic_archive_vector"
