@@ -6,7 +6,7 @@ Notes from testing the debug build on a Samsung Galaxy S26.
 
 Each feature is developed on its own branch. Before work starts on another feature or issue, every branch listed here gets a decision: merge it into the work branch, or drop it. Then it is removed from this list.
 
-None at the moment.
+- `feat/no-support-prompts`: turns off Fossify's donation and rating prompts, and is the first release build, signed with the new release key. Waiting for testing on the phone.
 
 ## Fixed, waiting for testing on the phone
 
@@ -179,3 +179,8 @@ It does not yet cover tapping the contact picture in the conversation list, whic
 ## Roadmap: inbox option B (to consider)
 
 Make the inbox change its list directly (remove on delete or archive, clear bold on read, reload one conversation on a new message) and read the whole message store only on app start and on return to the foreground. Faster, and it saves battery, because today every refresh still reads the whole store in the background. Before deciding, build a full prototype on its own branch and review how many upstream files and refresh senders it changes, to judge how maintainable it is.
+
+## Leftovers from Fossify Commons
+
+- Customize colors and Manage blocked numbers can still show the "fake version" warning, about once in 50 times. Both screens belong to Fossify Commons and bypass the fork's workaround, so this needs a changed copy of the library.
+- Changing the app icon color shows an error and does nothing, because Fossify Commons expects the package name to match the code's. Hide the option or fix it.
