@@ -26,9 +26,12 @@ git config core.hooksPath .githooks
 
 Tests and documentation must use made-up data only: phone numbers of the form 082 000 000x, and addresses at example.com. Never commit real messages, message exports, contacts, screenshots of real conversations, keystores or signing details.
 
-## Signing key
+## Signing keys
 
-APKs are signed with a permanent key kept in the owner's private Google Drive, in the folder "Mzansi Messages signing key", which also explains it. It is used as the Android debug key: copy it to `~/.android/debug.keystore` before building. Never commit the key or put it anywhere public. A build signed with any other key cannot be installed over the app without uninstalling it first, which deletes the app's rules, folders and settings.
+Both keys are kept in the owner's private Google Drive, in the folder "Mzansi Messages signing key". Never commit a key or its password, or put them anywhere public. A build signed with any other key cannot be installed over the app without uninstalling it first, which deletes the app's rules, folders and settings.
+
+- **Release key** (`mzansi-messages-release.jks`), for the release version and for anyone else the app is given to. Its password is only in the owner's password manager. To build, set `SIGNING_STORE_FILE`, `SIGNING_KEY_ALIAS` (`mzansi`), `SIGNING_STORE_PASSWORD` and `SIGNING_KEY_PASSWORD`, then run `./gradlew assembleFossRelease`.
+- **Debug key** (`mzansi-messages-debug.keystore`), for the test version, whose package name ends in `.debug`. Copy it to `~/.android/debug.keystore` before building.
 
 ## Tests
 

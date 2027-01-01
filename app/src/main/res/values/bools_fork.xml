@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fossify Commons uses this only to decide whether to ask for a donation or a rating after some days of use. -->
+    <bool name="is_paid_app">true</bool>
+</resources>
